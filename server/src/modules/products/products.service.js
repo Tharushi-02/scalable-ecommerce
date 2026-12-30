@@ -4,6 +4,7 @@ import { HttpError } from '../../utils/httpError.js';
 import { slugify } from '../../utils/slugify.js';
 import { getOrSetJson } from '../../utils/cache.js';
 import { itemKey, listKeyPrefix, invalidateProducts } from './products.cache.js';
+import { embed } from '../../utils/embeddings.js';
 
 const UNIQUE_VIOLATION = '23505';
 const FOREIGN_KEY_VIOLATION = '23503';
@@ -44,13 +45,37 @@ export async function getProduct(id) {
   return toProduct(row);
 }
 
+async function embedQuery(q) {
+  const text = q.toLowerCase().replace(/\s+/g, ' ');
+  const key = `products:qvec:${crypto.createHash('sha256').update(text).digest('hex')}`;
+  const { json } = await getOrSetJson(key, 3600, async () => (await embed([text]))[0]);
+  return JSON.parse(json);
+}
+
+async function refreshEmbedding(id) {
+  try {
+    const p = await repo.findProductByIdAnyStatus(id);
+    const [vector] = await embed([`${p.name}. ${p.category_name}. ${p.description ?? ''}`]);
+    await repo.saveEmbedding(id, vector);
+  } catch (err) {
+    console.error('Embedding update failed:', err.message); // the save itself still succeeds
+  }
+}
+
 export async function listProducts({ page, limit, sort, ...filters }) {
   const offset = (page - 1) * limit;
 
-  const [rows, total] = await Promise.all([
-    repo.listActiveProducts({ filters, sort, limit, offset }),
-    repo.countActiveProducts(filters),
-  ]);
+  let rows;
+  let total;
+  if (filters.mode === 'semantic' && filters.q) {
+    const vector = await embedQuery(filters.q);
+    ({ rows, total } = await repo.searchByEmbedding({ filters, vector, limit, offset }));
+  } else {
+    [rows, total] = await Promise.all([
+      repo.listActiveProducts({ filters, sort, limit, offset }),
+      repo.countActiveProducts(filters),
+    ]);
+  }
 
   return {
     products: rows.map(toProduct),
@@ -104,7 +129,7 @@ export async function createProduct(input) {
       }
       throw err;
     }
-
+    await refreshEmbedding(id);
     await invalidateProducts(); // the new product must appear in lists
     return getProduct(id);
   }
@@ -137,5 +162,6 @@ export async function deleteProduct(id) {
   if (!deleted) {
     throw new HttpError(404, 'Product not found');
   }
+  await refreshEmbedding(id);
   await invalidateProducts([id]);
 }

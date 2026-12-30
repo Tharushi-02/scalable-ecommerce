@@ -154,3 +154,41 @@ export async function softDeleteProduct(id, db = pool) {
   );
   return rowCount === 1;
 }
+
+const SEMANTIC_MAX = 40; // only the closest matches are relevant
+
+export async function searchByEmbedding({ filters, vector, limit, offset }) {
+  const { where, params } = buildWhere({ ...filters, q: undefined });
+  const n = params.length;
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    // Keep scanning the index when filters remove some matches
+    await client.query('SET LOCAL hnsw.iterative_scan = strict_order');
+    const { rows } = await client.query(
+      `SELECT ${PRODUCT_COLUMNS}
+         FROM products p
+         JOIN categories c ON c.id = p.category_id
+        WHERE ${where} AND p.embedding IS NOT NULL
+        ORDER BY p.embedding <=> $${n + 1}::vector
+        LIMIT $${n + 2} OFFSET $${n + 3}`,
+      [...params, JSON.stringify(vector),
+        Math.max(0, Math.min(limit, SEMANTIC_MAX - offset)), offset],
+    );
+    await client.query('COMMIT');
+    const total = await countActiveProducts({ ...filters, q: undefined });
+    return { rows, total: Math.min(total, SEMANTIC_MAX) };
+  } catch (err) {
+    await client.query('ROLLBACK');
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
+export async function saveEmbedding(id, vector) {
+  await pool.query('UPDATE products SET embedding = $1::vector WHERE id = $2', [
+    JSON.stringify(vector),
+    id,
+  ]);
+}

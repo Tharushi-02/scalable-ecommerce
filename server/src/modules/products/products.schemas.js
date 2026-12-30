@@ -14,6 +14,7 @@ export const listProductsQuerySchema = z
       .transform((value) => value === 'true')
       .optional(),
     sort: z.enum(SORT_OPTIONS).default('newest'),
+      mode: z.enum(['keyword', 'semantic']).default('keyword'),
         q: z
       .string()
       .trim()

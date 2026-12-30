@@ -243,6 +243,15 @@ paths:
           in: query
           description: Search text, matched against name and description (case-insensitive)
           schema: { type: string, maxLength: 100 }
+        - name: mode
+          in: query
+          description: >
+            keyword (default) matches the text in q. semantic matches by meaning
+            (at most 40 results, ordered by closeness, so sort is ignored).
+          schema:
+            type: string
+            enum: [keyword, semantic]
+            default: keyword
       responses:
         '200':
           description: One page of products
