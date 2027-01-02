@@ -16,6 +16,7 @@ const adminOnly = [requireAuth, requireRole('admin')];
 // Public
 router.get('/', validate({ query: listProductsQuerySchema }), productController.list);
 router.get('/:id', validate({ params: idParamSchema }), productController.getById);
+router.get('/:id/similar', validate({ params: idParamSchema }), productController.similar);
 
 // Admin only
 router.post('/', adminOnly, validate({ body: createProductSchema }), productController.create);

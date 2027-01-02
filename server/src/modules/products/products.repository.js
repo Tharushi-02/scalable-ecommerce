@@ -192,3 +192,17 @@ export async function saveEmbedding(id, vector) {
     id,
   ]);
 }
+
+
+export async function findSimilarProducts(id, limit) {
+  const { rows } = await pool.query(
+    `SELECT ${PRODUCT_COLUMNS}
+       FROM products p
+       JOIN categories c ON c.id = p.category_id
+      WHERE p.is_active = TRUE AND p.id <> $1 AND p.embedding IS NOT NULL
+      ORDER BY p.embedding <=> (SELECT embedding FROM products WHERE id = $1)
+      LIMIT $2`,
+    [id, limit],
+  );
+  return rows;
+}

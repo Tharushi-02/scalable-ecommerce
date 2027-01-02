@@ -411,6 +411,33 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
 
+  /api/v1/products/{id}/similar:
+    parameters:
+      - $ref: '#/components/parameters/IdParam'
+    get:
+      tags: [Products]
+      summary: Get similar products
+      operationId: getSimilarProducts
+      security: []
+      description: >
+        Public. Up to 4 active products closest in meaning to this one.
+        Cached in Redis and cleared when any product changes.
+      responses:
+        '200':
+          description: Similar products, closest first
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  products:
+                    type: array
+                    items: { $ref: '#/components/schemas/Product' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+
+
   /api/v1/admin/stats:
     get:
       tags: [Admin]

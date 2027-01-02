@@ -108,6 +108,15 @@ export function getProductCached(id) {
   return getOrSetJson(itemKey(id), CACHE_TTL_SECONDS, () => getProduct(id));
 }
 
+export async function getSimilarCached(id) {
+  const prefix = await listKeyPrefix();
+  return getOrSetJson(`${prefix}similar:${id}`, CACHE_TTL_SECONDS, async () => {
+    await getProduct(id); // gives 404 if the product doesn't exist
+    const rows = await repo.findSimilarProducts(id, 4);
+    return { products: rows.map(toProduct) };
+  });
+}
+
 // ---------- Admin writes (clear the cache AFTER saving) ----------
 
 export async function createProduct(input) {
@@ -152,6 +161,7 @@ export async function updateProduct(id, changes) {
     throw new HttpError(404, 'Product not found');
   }
 
+  await refreshEmbedding(id);
   await invalidateProducts([id]);
   const row = await repo.findProductByIdAnyStatus(id);
   return toAdminProduct(row);
@@ -162,6 +172,6 @@ export async function deleteProduct(id) {
   if (!deleted) {
     throw new HttpError(404, 'Product not found');
   }
-  await refreshEmbedding(id);
+ 
   await invalidateProducts([id]);
 }

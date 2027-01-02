@@ -31,3 +31,9 @@ export async function remove(req, res) {
   await productService.deleteProduct(req.validated.params.id);
   res.status(204).end();
 }
+
+
+export async function similar(req, res) {
+  const { json, hit } = await productService.getSimilarCached(req.validated.params.id);
+  sendJson(res, json, hit);
+}
